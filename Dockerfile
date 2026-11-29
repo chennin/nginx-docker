@@ -2,7 +2,7 @@ ARG DISTRIB_CODENAME="trixie"
 FROM debian:${DISTRIB_CODENAME}-slim AS build
 ENV NGINX_GPGKEY_PATH=/usr/share/keyrings/nginx-archive-keyring.gpg
 ENV DEBIAN_FRONTEND=noninteractive
-ENV CFLAGS="-O3 -march=x86-64-v3 -mtune=generic -pipe -fno-plt -fhardened"
+ENV CFLAGS="-s -O3 -march=x86-64-v3 -mtune=generic -pipe -fno-plt -fhardened"
 ENV CXXFLAGS="${CFLAGS}"
 ENV NGINX_REPO="https://nginx.org/packages/debian/"
 USER root
@@ -18,12 +18,15 @@ RUN         echo "deb [signed-by=$NGINX_GPGKEY_PATH] $NGINX_REPO $DISTRIB_CODENA
             && apt-get install -y --no-install-recommends git bison build-essential ca-certificates curl dh-autoreconf doxygen flex gawk \
                                git iputils-ping libcurl4-openssl-dev libexpat1-dev libgeoip-dev liblmdb-dev libssl-dev libtool libxml2 \
                                libxml2-dev libyajl-dev locales liblua5.4-dev pkg-config wget zlib1g-dev libxslt-dev libgd-dev libpcre2-dev \
-                               libfuzzy-dev libluajit-5.1-dev luajit
+                               libfuzzy-dev libluajit-5.1-dev luajit lua-zlib
 ARG MS_VERS
 RUN         cd "$NTMPDIR" \
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $MS_VERS https://github.com/owasp-modsecurity/ModSecurity && cd ModSecurity \
             && git submodule init && git submodule update --init --recursive \
-            && ./build.sh && ./configure --with-pcre2 --with-ssdeep && make -j $(( $(nproc) / 2 + 1 )) && make install
+            && ./build.sh && ./configure --with-pcre2 --with-ssdeep --with-lmdb --with-libxml \
+                                         --disable-examples --enable-static=no \
+            && sed -i -e 's/ -shared / -Wl,-O1,--as-needed,--strip-all\0/g' libtool \
+            && make -j $(( $(nproc) / 2 + 1 )) && make install
 ARG SET_MISC_VERS
 ARG NDK_VERS
 ARG ECHO_VERS
@@ -45,10 +48,27 @@ RUN         cd "$NTMPDIR" && apt-get -y --no-install-recommends install nginx \
             && export LUAJIT_LIB=/usr/lib/x86_64-linux-gnu && export LUAJIT_INC=/usr/include/luajit-2.1 \
             && eval "./configure --add-dynamic-module=../ngx_devel_kit --add-dynamic-module=../set-misc-nginx-module --add-dynamic-module=../ModSecurity-nginx --add-dynamic-module=../echo-nginx-module --add-dynamic-module=../lua-nginx-module ${CARGS}" \
             && make -j $(( $(nproc) / 2 + 1 )) modules && cp -p objs/*.so /usr/lib/nginx/modules/
-RUN         nginx -v 2>&1 | sed -e 's/nginx /nginx_/' >/.version && echo "NDK: ${NDK_VERS}\nset_misc: ${SET_MISC_VERS}\nModSecurity-nginx: ${MS_NG_VERS}\nModSecurity: ${MS_VERS}\necho-nginx-module: ${ECHO_VERS}\nlua-nginx-module: ${LUA_VERS}\n" >> /.version
+ARG CRS_VERSION
+RUN mkdir -p /usr/local/coreruleset && curl -sL --output /tmp/${CRS_VERSION}.tar.gz https://github.com/coreruleset/coreruleset/archive/refs/tags/${CRS_VERSION}.tar.gz && \
+    tar xf /tmp/${CRS_VERSION}.tar.gz --strip-components=1 -C /usr/local/coreruleset && rm /tmp/${CRS_VERSION}.tar.gz
+RUN mkdir /runtime-libs \
+    && for file in $(which nginx) \
+                   $(ls /usr/lib/nginx/modules/*so) \
+                   /usr/local/modsecurity/lib/libmodsecurity.so \
+                   /usr/lib/x86_64-linux-gnu/lua/5.1/zlib.so; do \
+          ldd "$file" | grep -o '/[^ ]*' | grep -v local; \
+       done | sort -u > /tmp/libs.txt \
+    && test -s /tmp/libs.txt \
+    && echo "/usr/lib/x86_64-linux-gnu/lua/5.1/zlib.so" >> /tmp/libs.txt \
+    && xargs -a /tmp/libs.txt cp --parents -L -t /runtime-libs/ \
+    && find /runtime-libs -type f | sort
+RUN ln -sf /dev/stdout /var/log/nginx/access.log && \
+    ln -sf /dev/stderr /var/log/nginx/error.log && \
+    mkdir -p /var/tmp/run && chmod --reference=/var/run /var/tmp/run
+RUN nginx -v 2>&1 | sed -e 's/nginx /nginx_/' >/.version && \
+    echo "NDK: ${NDK_VERS}\nset_misc: ${SET_MISC_VERS}\nModSecurity-nginx: ${MS_NG_VERS}\nModSecurity: ${MS_VERS}\necho-nginx-module: ${ECHO_VERS}\nlua-nginx-module: ${LUA_VERS}\nlua-resty-core: ${RESTY_CORE_VERS}\nCoreruleset: ${CRS_VERSION}\n" >> /.version
 
-ARG DISTRIB_CODENAME
-FROM debian:${DISTRIB_CODENAME}-slim
+FROM scratch AS run
 ARG MS_VERS
 ARG MS_NG_VERS
 ARG NDK_VERS
@@ -60,22 +80,19 @@ LABEL VERSION_NDK="${NDK_VERS}"
 LABEL VERSION_set_misc="${SET_MISC_VERS}"
 LABEL VERSION_CRS="${CRS_VERSION}"
 ARG CRS_VERSION
-ENV DEBIAN_FRONTEND=noninteractive
-# Don't use a variable
-COPY --from=build /usr/share/keyrings/nginx-archive-keyring.gpg /usr/share/keyrings/nginx-archive-keyring.gpg
-COPY --from=build /etc/apt/sources.list.d/nginx.list /etc/apt/sources.list.d/nginx.list
-RUN apt-get update && apt-get -y --no-install-recommends install ca-certificates gnupg && apt-get update && \
-    apt-get -yV --no-install-recommends install nginx curl libcurl4 libyajl2 liblua5.4-0 libfuzzy2 libgeoip1 libxml2 libluajit-5.1-2 lua-zlib \
-    && apt-get purge -y --auto-remove && rm -rf /var/lib/apt/* && rm -rf /var/cache/debconf/* && find /var/log -type f -delete \
-    && ln -sf /dev/stdout /var/log/nginx/access.log \
-    && ln -sf /dev/stderr /var/log/nginx/error.log
-RUN mkdir -p /usr/local/coreruleset && curl -sL --output /tmp/${CRS_VERSION}.tar.gz https://github.com/coreruleset/coreruleset/archive/refs/tags/${CRS_VERSION}.tar.gz && \
-    tar xf /tmp/${CRS_VERSION}.tar.gz --strip-components=1 -C /usr/local/coreruleset && rm /tmp/${CRS_VERSION}.tar.gz
+COPY --from=build /etc/passwd /etc/passwd
+COPY --from=build /etc/group /etc/group
+COPY --from=build /usr/sbin/nginx /usr/sbin/nginx
+COPY --from=build /usr/lib/nginx/modules /usr/lib/nginx/modules
+COPY --from=build /runtime-libs/ /
+COPY --from=build /etc/nginx /etc/nginx
+COPY --from=build /var/cache/nginx /var/cache/nginx
+COPY --from=build /var/tmp/run /var/run
+COPY --from=build /var/log/nginx /var/log/nginx
+COPY --from=build /usr/local/coreruleset /usr/local/coreruleset
 COPY --from=build /usr/local/modsecurity/lib /usr/local/modsecurity/lib
-COPY --from=build /usr/lib/nginx/modules/* /usr/lib/nginx/modules/
 COPY --from=build /usr/local/share/lua/5.1 /usr/local/share/lua/5.1
 COPY --from=build /tmp/custom-build/ModSecurity/unicode.mapping /etc/nginx/
 COPY --from=build /.version /.version
-RUN echo "Coreruleset: ${CRS_VERSION}" >> /.version
 EXPOSE 80 443
 CMD ["nginx", "-g", "daemon off;"]
