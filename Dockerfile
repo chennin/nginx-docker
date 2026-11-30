@@ -2,7 +2,7 @@ ARG DISTRIB_CODENAME="trixie"
 FROM debian:${DISTRIB_CODENAME}-slim AS build
 ENV NGINX_GPGKEY_PATH=/usr/share/keyrings/nginx-archive-keyring.gpg
 ENV DEBIAN_FRONTEND=noninteractive
-ENV CFLAGS="-s -O3 -march=x86-64-v3 -mtune=generic -pipe -fno-plt -fhardened -fstrict-flex-arrays=3 -Wl,-z,nodlopen -Wl,-z,noexecstack -Wl,--as-needed -Wl,--no-copy-dt-needed-entries -fPIC -shared -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing"
+ENV CFLAGS="-s -O3 -march=x86-64-v3 -mtune=generic -pipe -fno-plt -fhardened -fstrict-flex-arrays=3 -Wl,-z,nodlopen -Wl,-z,noexecstack -Wl,--as-needed -Wl,--no-copy-dt-needed-entries -Wl,-z,relro -Wl,-z,now -fPIC -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing"
 ENV CXXFLAGS="${CFLAGS}"
 ENV NGINX_REPO="https://nginx.org/packages/debian/"
 USER root
