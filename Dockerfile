@@ -1,11 +1,11 @@
 ARG DISTRIB_CODENAME="trixie"
 FROM debian:${DISTRIB_CODENAME}-slim AS build
+SHELL ["/bin/bash", "-c", "-o", "pipefail"]
 ENV NGINX_GPGKEY_PATH=/usr/share/keyrings/nginx-archive-keyring.gpg
 ENV DEBIAN_FRONTEND=noninteractive
 ENV CFLAGS="-s -O3 -march=x86-64-v3 -mtune=generic -pipe -fno-plt -fhardened -fstrict-flex-arrays=3 -Wl,-z,noexecstack -Wl,--as-needed -Wl,--no-copy-dt-needed-entries -Wl,-z,relro -Wl,-z,now -fPIC -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing"
 ENV CXXFLAGS="${CFLAGS}"
 ENV NGINX_REPO="https://nginx.org/packages/debian/"
-USER root
 RUN         apt-get update && apt-get install --no-install-recommends -y ca-certificates gnupg curl \
             && curl --silent --fail https://nginx.org/keys/nginx_signing.key | gpg --dearmor | tee $NGINX_GPGKEY_PATH >/dev/null
 ARG DISTRIB_CODENAME
@@ -20,34 +20,34 @@ RUN         echo "deb [signed-by=$NGINX_GPGKEY_PATH] $NGINX_REPO $DISTRIB_CODENA
                                libxml2-dev libyajl-dev locales liblua5.4-dev pkg-config wget zlib1g-dev libxslt-dev libgd-dev libpcre2-dev \
                                libfuzzy-dev libluajit-5.1-dev luajit lua-zlib
 ARG MS_VERS
-RUN         cd "$NTMPDIR" \
-            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $MS_VERS https://github.com/owasp-modsecurity/ModSecurity && cd ModSecurity \
+WORKDIR $NTMPDIR
+RUN         git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$MS_VERS" https://github.com/owasp-modsecurity/ModSecurity && cd ModSecurity \
             && git submodule init && git submodule update --init --recursive \
             && ./build.sh && ./configure --with-pcre2 --with-ssdeep --with-lmdb --with-libxml \
                                          --disable-examples --enable-static=no \
             && sed -i -e 's/ -shared / -Wl,-O1,--as-needed,--strip-all\0/g' libtool \
-            && make -j $(( $(nproc) / 2 + 1 )) && make install
+            && make -j"$(nproc)" && make install
 ARG SET_MISC_VERS
 ARG NDK_VERS
 ARG ECHO_VERS
 ARG LUA_VERS
 ARG RESTY_CORE_VERS
 ARG RESTY_LRU_VERS
-RUN         cd "$NTMPDIR" \
-            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $SET_MISC_VERS https://github.com/openresty/set-misc-nginx-module.git \
-            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $NDK_VERS https://github.com/vision5/ngx_devel_kit.git \
-            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $ECHO_VERS https://github.com/openresty/echo-nginx-module.git \
-            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $LUA_VERS https://github.com/openresty/lua-nginx-module \
-            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $RESTY_CORE_VERS https://github.com/openresty/lua-resty-core.git && cd lua-resty-core && make install LUA_LIB_DIR=/usr/local/share/lua/5.1 && cd .. \
-            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $RESTY_LRU_VERS https://github.com/openresty/lua-resty-lrucache.git && cd lua-resty-lrucache && make install LUA_LIB_DIR=/usr/local/share/lua/5.1
+RUN         git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$SET_MISC_VERS" https://github.com/openresty/set-misc-nginx-module.git \
+            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$NDK_VERS" https://github.com/vision5/ngx_devel_kit.git \
+            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$ECHO_VERS" https://github.com/openresty/echo-nginx-module.git \
+            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$LUA_VERS" https://github.com/openresty/lua-nginx-module \
+            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$RESTY_CORE_VERS" https://github.com/openresty/lua-resty-core.git && cd lua-resty-core && make install LUA_LIB_DIR=/usr/local/share/lua/5.1 && cd .. \
+            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$RESTY_LRU_VERS" https://github.com/openresty/lua-resty-lrucache.git && cd lua-resty-lrucache && make install LUA_LIB_DIR=/usr/local/share/lua/5.1
 ARG MS_NG_VERS
-RUN         cd "$NTMPDIR" && apt-get -y --no-install-recommends install nginx \
+RUN         apt-get -y --no-install-recommends install nginx \
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $MS_NG_VERS https://github.com/owasp-modsecurity/ModSecurity-nginx.git \
             && apt-get source nginx && CARGS=$(nginx -V 2>&1 | grep "^configure arguments:" | cut -d' ' -f3-) \
             && NGINX_VERSION=$(nginx -V 2>&1 | grep "^nginx version:" | cut -d/ -f2) && cd "nginx-${NGINX_VERSION}" \
             && export LUAJIT_LIB=/usr/lib/x86_64-linux-gnu && export LUAJIT_INC=/usr/include/luajit-2.1 \
             && eval "./configure --add-dynamic-module=../ngx_devel_kit --add-dynamic-module=../set-misc-nginx-module --add-dynamic-module=../ModSecurity-nginx --add-dynamic-module=../echo-nginx-module --add-dynamic-module=../lua-nginx-module ${CARGS}" \
-            && make -j $(( $(nproc) / 2 + 1 )) modules && cp -p objs/*.so /usr/lib/nginx/modules/
+            && make -j"$(nproc)" modules && cp -p objs/*.so /usr/lib/nginx/modules/
+WORKDIR /
 ARG CRS_VERSION
 RUN mkdir -p /usr/local/coreruleset && curl -sL --output /tmp/${CRS_VERSION}.tar.gz https://github.com/coreruleset/coreruleset/archive/refs/tags/${CRS_VERSION}.tar.gz && \
     tar xf /tmp/${CRS_VERSION}.tar.gz --strip-components=1 -C /usr/local/coreruleset && rm /tmp/${CRS_VERSION}.tar.gz
@@ -66,7 +66,7 @@ RUN ln -sf /dev/stdout /var/log/nginx/access.log && \
     ln -sf /dev/stderr /var/log/nginx/error.log && \
     mkdir -p /var/tmp/run && chmod --reference=/var/run /var/tmp/run
 RUN nginx -v 2>&1 | sed -e 's/nginx /nginx_/' >/.version && \
-    echo "NDK: ${NDK_VERS}\nset_misc: ${SET_MISC_VERS}\nModSecurity-nginx: ${MS_NG_VERS}\nModSecurity: ${MS_VERS}\necho-nginx-module: ${ECHO_VERS}\nlua-nginx-module: ${LUA_VERS}\nlua-resty-core: ${RESTY_CORE_VERS}\nCoreruleset: ${CRS_VERSION}\n" >> /.version
+    printf "NDK: %s\nset_misc: %s\nModSecurity-nginx: %s\nModSecurity: %s\necho-nginx-module: %s\nlua-nginx-module: %s\nlua-resty-core: %s\nCoreruleset: %s\n" "${NDK_VERS}" "${SET_MISC_VERS}" "${MS_NG_VERS}" "${MS_VERS}" "${ECHO_VERS}" "${LUA_VERS}" "${RESTY_CORE_VERS}" "${CRS_VERSION}" >> /.version
 
 FROM scratch AS run
 ARG MS_VERS
@@ -74,11 +74,11 @@ ARG MS_NG_VERS
 ARG NDK_VERS
 ARG SET_MISC_VERS
 ARG CRS_VERSION
-LABEL VERSION_ModSecurity="${MS_VERS}"
-LABEL VERSION_ModSecurity_nginx="${MS_NG_VERS}"
-LABEL VERSION_NDK="${NDK_VERS}"
-LABEL VERSION_set_misc="${SET_MISC_VERS}"
-LABEL VERSION_CRS="${CRS_VERSION}"
+LABEL version.modsecurity="${MS_VERS}"
+LABEL version.modsecurity-nginx="${MS_NG_VERS}"
+LABEL version.ndk="${NDK_VERS}"
+LABEL version.set-misc="${SET_MISC_VERS}"
+LABEL version.crs="${CRS_VERSION}"
 ARG CRS_VERSION
 COPY --from=build /etc/passwd /etc/passwd
 COPY --from=build /etc/group /etc/group
