@@ -3,7 +3,7 @@ FROM debian:${DISTRIB_CODENAME}-slim AS build
 SHELL ["/bin/bash", "-c", "-o", "pipefail"]
 ENV NGINX_GPGKEY_PATH=/usr/share/keyrings/nginx-archive-keyring.gpg
 ENV DEBIAN_FRONTEND=noninteractive
-ENV CFLAGS="-s -O3 -march=x86-64-v3 -mtune=generic -pipe -fno-plt -fhardened -fstrict-flex-arrays=3 -Wl,-z,noexecstack -Wl,--as-needed -Wl,--no-copy-dt-needed-entries -Wl,-z,relro -Wl,-z,now -fPIC -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing"
+ENV CFLAGS="-s -O3 -march=x86-64-v3 -mpclmul -maes -mtune=generic -pipe -fno-plt -fhardened -fstrict-flex-arrays=3 -Wl,-z,noexecstack -Wl,--as-needed -Wl,--no-copy-dt-needed-entries -Wl,-z,relro -Wl,-z,now -fPIC -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing"
 ENV CXXFLAGS="${CFLAGS}"
 ENV NGINX_REPO="https://nginx.org/packages/debian/"
 RUN         apt-get update && apt-get install --no-install-recommends -y ca-certificates gnupg curl \
@@ -30,12 +30,14 @@ RUN         git clone --depth=1  -c advice.detachedHead=false --single-branch --
 ARG SET_MISC_VERS
 ARG NDK_VERS
 ARG ECHO_VERS
+ARG HEADER_VERS
 ARG LUA_VERS
 ARG RESTY_CORE_VERS
 ARG RESTY_LRU_VERS
 RUN         git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$SET_MISC_VERS" https://github.com/openresty/set-misc-nginx-module.git \
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$NDK_VERS" https://github.com/vision5/ngx_devel_kit.git \
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$ECHO_VERS" https://github.com/openresty/echo-nginx-module.git \
+            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$HEADER_VERS" https://github.com/openresty/headers-more-nginx-module.git \
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$LUA_VERS" https://github.com/openresty/lua-nginx-module \
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$RESTY_CORE_VERS" https://github.com/openresty/lua-resty-core.git && cd lua-resty-core && make install LUA_LIB_DIR=/usr/local/share/lua/5.1 && cd .. \
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$RESTY_LRU_VERS" https://github.com/openresty/lua-resty-lrucache.git && cd lua-resty-lrucache && make install LUA_LIB_DIR=/usr/local/share/lua/5.1
@@ -45,7 +47,7 @@ RUN         apt-get -y --no-install-recommends install nginx \
             && apt-get source nginx && CARGS=$(nginx -V 2>&1 | grep "^configure arguments:" | cut -d' ' -f3-) \
             && NGINX_VERSION=$(nginx -V 2>&1 | grep "^nginx version:" | cut -d/ -f2) && cd "nginx-${NGINX_VERSION}" \
             && export LUAJIT_LIB=/usr/lib/x86_64-linux-gnu && export LUAJIT_INC=/usr/include/luajit-2.1 \
-            && eval "./configure --add-dynamic-module=../ngx_devel_kit --add-dynamic-module=../set-misc-nginx-module --add-dynamic-module=../ModSecurity-nginx --add-dynamic-module=../echo-nginx-module --add-dynamic-module=../lua-nginx-module ${CARGS}" \
+            && eval "./configure --add-dynamic-module=../ngx_devel_kit --add-dynamic-module=../set-misc-nginx-module --add-dynamic-module=../ModSecurity-nginx --add-dynamic-module=../echo-nginx-module --add-dynamic-module=../headers-more-nginx-module --add-dynamic-module=../lua-nginx-module ${CARGS}" \
             && make -j"$(nproc)" modules && cp -p objs/*.so /usr/lib/nginx/modules/
 WORKDIR /
 ARG CRS_VERSION
@@ -66,7 +68,7 @@ RUN ln -sf /dev/stdout /var/log/nginx/access.log && \
     ln -sf /dev/stderr /var/log/nginx/error.log && \
     mkdir -p /var/tmp/run && chmod --reference=/var/run /var/tmp/run
 RUN nginx -v 2>&1 | sed -e 's/nginx /nginx_/' >/.version && \
-    printf "NDK: %s\nset_misc: %s\nModSecurity-nginx: %s\nModSecurity: %s\necho-nginx-module: %s\nlua-nginx-module: %s\nlua-resty-core: %s\nCoreruleset: %s\n" "${NDK_VERS}" "${SET_MISC_VERS}" "${MS_NG_VERS}" "${MS_VERS}" "${ECHO_VERS}" "${LUA_VERS}" "${RESTY_CORE_VERS}" "${CRS_VERSION}" >> /.version
+    printf "NDK: %s\nset_misc: %s\nModSecurity-nginx: %s\nModSecurity: %s\necho-nginx-module: %s\nheaders-more-nginx-module: %s\nlua-nginx-module: %s\nlua-resty-core: %s\nCoreruleset: %s\n" "${NDK_VERS}" "${SET_MISC_VERS}" "${MS_NG_VERS}" "${MS_VERS}" "${ECHO_VERS}" "${HEADER_VERS}" "${LUA_VERS}" "${RESTY_CORE_VERS}" "${CRS_VERSION}" >> /.version
 
 FROM scratch AS run
 ARG MS_VERS
