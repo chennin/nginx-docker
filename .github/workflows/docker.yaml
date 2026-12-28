@@ -7,9 +7,9 @@ on:
       timezone: "America/New_York"
 
 env:
-  GIT_CURL_VERBOSE: True
-  GIT_TRACE: True
-  GIT_SSH_COMMAND: ssh -vv
+#  GIT_CURL_VERBOSE: True
+#  GIT_TRACE: True
+#  GIT_SSH_COMMAND: ssh -vv
 
 jobs:
   container:
