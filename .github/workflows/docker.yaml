@@ -6,7 +6,7 @@ on:
     - cron: '39 14 * * 1'
       timezone: "America/New_York"
 
-env:
+#env:
 #  GIT_CURL_VERBOSE: True
 #  GIT_TRACE: True
 #  GIT_SSH_COMMAND: ssh -vv
