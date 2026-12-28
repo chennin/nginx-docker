@@ -5,6 +5,12 @@ on:
   schedule:
     - cron: '39 14 * * 1'
       timezone: "America/New_York"
+
+env:
+  GIT_CURL_VERBOSE: True
+  GIT_TRACE: True
+  GIT_SSH_COMMAND: ssh -vvv
+
 jobs:
   container:
     runs-on: debian-trixie
@@ -13,10 +19,6 @@ jobs:
       - name: Checkout
         # v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        env:
-          GIT_CURL_VERBOSE: True
-          GIT_TRACE: True
-          GIT_SSH_COMMAND: ssh -vvv
       - name: Build OCI image
         env:
           STORAGE_DRIVER: vfs
