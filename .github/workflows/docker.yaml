@@ -19,6 +19,7 @@ jobs:
           BUILDAH_ISOLATION: chroot
           DEBIAN_FRONTEND: noninteractive
         run: |
+          cat argfile.conf && \
           apt-get update && \
           apt-get install -y --no-install-recommends buildah netavark ca-certificates
 
