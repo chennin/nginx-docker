@@ -21,12 +21,12 @@ RUN         echo "deb [signed-by=$NGINX_GPGKEY_PATH] $NGINX_REPO $DISTRIB_CODENA
                                libfuzzy-dev libluajit-5.1-dev luajit lua-zlib
 ARG MS_VERS
 WORKDIR $NTMPDIR
-RUN         git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$MS_VERS" https://github.com/owasp-modsecurity/ModSecurity && cd ModSecurity \
-            && git submodule init && git submodule update --init --recursive \
-            && ./build.sh && ./configure --with-pcre2 --with-ssdeep --with-lmdb --with-libxml \
-                                         --disable-examples --enable-static=no \
-            && sed -i -e 's/ -shared / -Wl,-O1,--as-needed,--strip-all\0/g' libtool \
-            && make -j"$(nproc)" && make install
+RUN git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$MS_VERS" https://github.com/owasp-modsecurity/ModSecurity && cd ModSecurity \
+    && git submodule init && git submodule update --init --recursive \
+    && ./build.sh && ./configure --with-pcre2 --with-ssdeep --with-lmdb --with-libxml \
+                                 --disable-examples --enable-static=no \
+    && sed -i -e 's/ -shared / -Wl,-O1,--as-needed,--strip-all\0/g' libtool \
+    && make -j"$(nproc)" && make install
 ARG SET_MISC_VERS
 ARG NDK_VERS
 ARG ECHO_VERS
@@ -42,13 +42,13 @@ RUN         git clone --depth=1  -c advice.detachedHead=false --single-branch --
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$RESTY_CORE_VERS" https://github.com/openresty/lua-resty-core.git && cd lua-resty-core && make install LUA_LIB_DIR=/usr/local/share/lua/5.1 && cd .. \
             && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch "$RESTY_LRU_VERS" https://github.com/openresty/lua-resty-lrucache.git && cd lua-resty-lrucache && make install LUA_LIB_DIR=/usr/local/share/lua/5.1
 ARG MS_NG_VERS
-RUN         apt-get -y --no-install-recommends install nginx \
-            && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $MS_NG_VERS https://github.com/owasp-modsecurity/ModSecurity-nginx.git \
-            && apt-get source nginx && CARGS=$(nginx -V 2>&1 | grep "^configure arguments:" | cut -d' ' -f3-) \
-            && NGINX_VERSION=$(nginx -V 2>&1 | grep "^nginx version:" | cut -d/ -f2) && cd "nginx-${NGINX_VERSION}" \
-            && export LUAJIT_LIB=/usr/lib/x86_64-linux-gnu && export LUAJIT_INC=/usr/include/luajit-2.1 \
-            && eval "./configure --add-dynamic-module=../ngx_devel_kit --add-dynamic-module=../set-misc-nginx-module --add-dynamic-module=../ModSecurity-nginx --add-dynamic-module=../echo-nginx-module --add-dynamic-module=../headers-more-nginx-module --add-dynamic-module=../lua-nginx-module ${CARGS}" \
-            && make -j"$(nproc)" modules && cp -p objs/*.so /usr/lib/nginx/modules/
+RUN apt-get -y --no-install-recommends install nginx \
+    && git clone --depth=1  -c advice.detachedHead=false --single-branch --branch $MS_NG_VERS https://github.com/owasp-modsecurity/ModSecurity-nginx.git \
+    && apt-get source nginx && CARGS=$(nginx -V 2>&1 | grep "^configure arguments:" | cut -d' ' -f3-) \
+    && NGINX_VERSION=$(nginx -V 2>&1 | grep "^nginx version:" | cut -d/ -f2) && cd "nginx-${NGINX_VERSION}" \
+    && export LUAJIT_LIB=/usr/lib/x86_64-linux-gnu && export LUAJIT_INC=/usr/include/luajit-2.1 \
+    && eval "./configure --add-dynamic-module=../ngx_devel_kit --add-dynamic-module=../set-misc-nginx-module --add-dynamic-module=../ModSecurity-nginx --add-dynamic-module=../echo-nginx-module --add-dynamic-module=../headers-more-nginx-module --add-dynamic-module=../lua-nginx-module ${CARGS}" \
+    && make -j"$(nproc)" modules && cp -p objs/*.so /usr/lib/nginx/modules/
 WORKDIR /
 ARG CRS_VERSION
 RUN mkdir -p /usr/local/coreruleset && curl -sL --output /tmp/${CRS_VERSION}.tar.gz https://github.com/coreruleset/coreruleset/archive/refs/tags/${CRS_VERSION}.tar.gz && \
@@ -68,7 +68,7 @@ RUN ln -sf /dev/stdout /var/log/nginx/access.log && \
     ln -sf /dev/stderr /var/log/nginx/error.log && \
     mkdir -p /var/tmp/run && chmod --reference=/var/run /var/tmp/run
 RUN nginx -v 2>&1 | sed -e 's/nginx /nginx_/' >/.version && \
-    printf "NDK: %s\nset_misc: %s\nModSecurity-nginx: %s\nModSecurity: %s\necho-nginx-module: %s\nheaders-more-nginx-module: %s\nlua-nginx-module: %s\nlua-resty-core: %s\nCoreruleset: %s\n" "${NDK_VERS}" "${SET_MISC_VERS}" "${MS_NG_VERS}" "${MS_VERS}" "${ECHO_VERS}" "${HEADER_VERS}" "${LUA_VERS}" "${RESTY_CORE_VERS}" "${CRS_VERSION}" >> /.version
+    printf "NDK: %s\nset_misc: %s\nModSecurity-nginx: %s\nModSecurity: %s\necho-nginx-module: %s\nheaders-more-nginx-module: %s\nlua-nginx-module: %s\nlua-resty-core: %s\nCoreruleset: %s\n" "${NDK_VERS}" "${SET_MISC_VERS}" "${MS_NG_VERS}" "${MS_VERS}" "${ECHO_VERS}" "${HEADER_VERS}" "${LUA_VERS}" "${RESTY_CORE_VERS}" "${CRS_VERSION}" | tee /.version
 
 FROM scratch AS run
 ARG MS_VERS
