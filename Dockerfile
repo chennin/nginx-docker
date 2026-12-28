@@ -95,6 +95,7 @@ COPY --from=build /usr/local/coreruleset /usr/local/coreruleset
 COPY --from=build /usr/local/modsecurity/lib /usr/local/modsecurity/lib
 COPY --from=build /usr/local/share/lua/5.1 /usr/local/share/lua/5.1
 COPY --from=build /tmp/custom-build/ModSecurity/unicode.mapping /etc/nginx/
+COPY --from=build /tmp/custom-build/ModSecurity/modsecurity.conf-recommended /etc/nginx/
 COPY --from=build /.version /.version
 EXPOSE 80 443
 CMD ["nginx", "-g", "daemon off;"]
