@@ -21,6 +21,7 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update && \
+          apt-get dist-upgrade -y &&
           apt-get install -y --no-install-recommends buildah netavark ca-certificates git
       - name: Checkout
         # v7.0.1
